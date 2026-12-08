@@ -1,5 +1,6 @@
 package com.feel.backend.controller;
 
+import com.feel.backend.dto.ChangePasswordRequest;
 import com.feel.backend.dto.ErrorResponse;
 import com.feel.backend.dto.GoogleLoginRequest;
 import com.feel.backend.dto.LoginRequest;
@@ -7,8 +8,12 @@ import com.feel.backend.dto.SignupRequest;
 import com.feel.backend.dto.LoginResponse;
 import com.feel.backend.dto.VerifyResponse;
 import com.feel.backend.service.AuthService;
+import com.feel.backend.service.TooManyLoginAttemptsException;
+import com.feel.backend.util.ClientIpResolver;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -19,6 +24,7 @@ import org.springframework.web.bind.annotation.*;
 public class AuthController {
 
     private final AuthService authService;
+    private final ClientIpResolver clientIpResolver;
 
     @PostMapping("/google")
     public ResponseEntity<?> googleLogin(@Valid @RequestBody GoogleLoginRequest request) {
@@ -61,16 +67,52 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public ResponseEntity<?> login(@Valid @RequestBody LoginRequest request) {
+    public ResponseEntity<?> login(@Valid @RequestBody LoginRequest request, HttpServletRequest httpRequest) {
         try {
-            LoginResponse response = authService.login(request.getUsername(), request.getPassword());
+            LoginResponse response = authService.login(
+                    request.getUsername(), request.getPassword(), clientIpResolver.resolve(httpRequest));
             return ResponseEntity.ok(response);
+        } catch (TooManyLoginAttemptsException e) {
+            return tooManyAttempts(e);
         } catch (RuntimeException e) {
             ErrorResponse errorResponse = ErrorResponse.builder()
                     .message(e.getMessage())
                     .build();
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(errorResponse);
         }
+    }
+
+    /** 관리자 비밀번호 변경. 기존 토큰은 모두 무효화되고 새 토큰을 반환한다. */
+    @PostMapping("/admin/password")
+    public ResponseEntity<?> changeAdminPassword(
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @Valid @RequestBody ChangePasswordRequest request,
+            HttpServletRequest httpRequest
+    ) {
+        String username;
+        try {
+            username = authService.requireAdminForPasswordChange(authHeader);
+        } catch (RuntimeException e) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(ErrorResponse.builder().message(e.getMessage()).build());
+        }
+        try {
+            return ResponseEntity.ok(authService.changeAdminPassword(
+                    username, request.getCurrentPassword(), request.getNewPassword(),
+                    clientIpResolver.resolve(httpRequest)));
+        } catch (TooManyLoginAttemptsException e) {
+            return tooManyAttempts(e);
+        } catch (IllegalArgumentException e) {
+            // 현재 비밀번호 불일치도 400. 401이면 프론트가 세션 만료로 보고 로그아웃한다.
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(ErrorResponse.builder().message(e.getMessage()).build());
+        }
+    }
+
+    private ResponseEntity<ErrorResponse> tooManyAttempts(TooManyLoginAttemptsException e) {
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(e.getRetryAfterSeconds()))
+                .body(ErrorResponse.builder().message(e.getMessage()).build());
     }
 
     @GetMapping("/verify")
@@ -93,6 +135,8 @@ public class AuthController {
                         .username(verifyResult.username())
                         .nickname(verifyResult.nickname())
                         .role(verifyResult.role().name())
+                        .passwordAccount(verifyResult.passwordAccount())
+                        .mustChangePassword(verifyResult.mustChangePassword())
                         .build();
                 return ResponseEntity.ok(response);
             } else {

@@ -22,7 +22,7 @@ Use the Maven wrapper (`mvnw` on Unix/Git Bash, `mvnw.cmd` on Windows CMD).
 ./mvnw test -Dtest=ClassName#methodName   # run a single test
 ```
 
-There are currently **no test classes** under `src/test`. `./mvnw test` passes trivially.
+Tests under `src/test` cover admin auth only (login throttling, password change, token invalidation) and run on in-memory H2.
 
 Run with a specific profile:
 ```bash
@@ -81,8 +81,10 @@ Each feature domain follows the same controller→service→repository→entity+
 ### Auth (important, non-obvious)
 
 - `spring-boot-starter-security` is **not** on the classpath. `SecurityConfig` only exposes a `BCryptPasswordEncoder` bean — there is **no security filter chain, so no route is protected by the framework**. Endpoints that need auth check the `Authorization: Bearer <jwt>` header manually (see `AuthController.verify`). Adding real route protection means wiring up Spring Security and, per the note in `SecurityConfig`, permitting `OPTIONS /**` for CORS preflight.
-- Three login paths in `AuthService`: (1) admin username/password (BCrypt), (2) Google OAuth via `GoogleTokenVerifier` (restricted to `@jbnu.ac.kr` emails; new users go through `/api/auth/signup` to set a nickname), (3) JWT issued by `JwtUtil` (HS256, secret + expiry from `jwt.secret`/`jwt.expiration`, defaulted in code — override in prod). JWT is stateless; `logout` is a no-op.
-- `DataInitializer` (CommandLineRunner) seeds/repairs an `admin` / `admin123` account on every startup.
+- Three login paths in `AuthService`: (1) admin username/password (BCrypt), (2) Google OAuth via `GoogleTokenVerifier` (restricted to `@jbnu.ac.kr` emails; new users go through `/api/auth/signup` to set a nickname), (3) JWT issued by `JwtUtil` (HS256, secret + expiry from `jwt.secret`/`jwt.expiration`, defaulted in code — override in prod). `logout` is a no-op. Admin tokens expire after `jwt.admin-expiration` (2h), user tokens after `jwt.expiration` (24h).
+- Password admins (`admin_users`): the JWT `ver` claim must equal `token_version`, so incrementing it revokes every issued token. `POST /api/auth/admin/password` changes the password and increments it. While `must_change_password` is true, only that endpoint and `verify` work.
+- `LoginAttemptService` throttles password checks in memory (per account+IP, IP, account) and returns 429. It assumes a single backend instance. `ClientIpResolver` trusts `X-Real-IP` only from internal addresses when `app.auth.trust-proxy-headers=true` (prod).
+- `DataInitializer` (CommandLineRunner) seeds one admin from `ADMIN_USERNAME`/`ADMIN_PASSWORD` only when `admin_users` is empty, with `must_change_password=true`. Changing those env vars later has no effect. There is no reset screen: to recover a lost password, replace the BCrypt hash in the DB and increment `token_version`.
 
 ### File uploads & static serving
 
