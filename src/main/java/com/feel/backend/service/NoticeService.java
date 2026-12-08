@@ -117,14 +117,14 @@ public class NoticeService {
 
         // 이미지 파일이 새로 업로드된 경우
         if (imageFile != null && !imageFile.isEmpty()) {
+            // 새 이미지 파일 저장 (거부되면 기존 이미지가 남아 있어야 하므로 먼저 저장)
+            String fileName = fileStorageService.storeFile(imageFile);
+
             // 기존 이미지 파일 삭제
             if (notice.getImageUrl() != null) {
                 String oldFileName = fileStorageService.extractFileName(notice.getImageUrl());
                 fileStorageService.deleteFile(oldFileName);
             }
-
-            // 새 이미지 파일 저장
-            String fileName = fileStorageService.storeFile(imageFile);
             notice.setImageUrl("/uploads/" + fileName);
         }
 

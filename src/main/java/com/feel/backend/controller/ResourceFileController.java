@@ -44,10 +44,15 @@ public class ResourceFileController {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .body(ErrorResponse.builder().message(e.getMessage()).build());
         }
-        ResourceFileDto.Response response = resourceFileService.uploadFile(
-                category, title, description, year, month, eventDate, file
-        );
-        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+        try {
+            ResourceFileDto.Response response = resourceFileService.uploadFile(
+                    category, title, description, year, month, eventDate, file
+            );
+            return ResponseEntity.status(HttpStatus.CREATED).body(response);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(ErrorResponse.builder().message(e.getMessage()).build());
+        }
     }
 
     /**
@@ -71,10 +76,15 @@ public class ResourceFileController {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .body(ErrorResponse.builder().message(e.getMessage()).build());
         }
-        List<ResourceFileDto.Response> responses = files.stream()
-                .map(file -> resourceFileService.uploadFile(category, title, description, year, month, eventDate, file))
-                .toList();
-        return ResponseEntity.status(HttpStatus.CREATED).body(responses);
+        try {
+            List<ResourceFileDto.Response> responses = files.stream()
+                    .map(file -> resourceFileService.uploadFile(category, title, description, year, month, eventDate, file))
+                    .toList();
+            return ResponseEntity.status(HttpStatus.CREATED).body(responses);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(ErrorResponse.builder().message(e.getMessage()).build());
+        }
     }
 
     /**

@@ -15,12 +15,19 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.util.regex.Pattern;
+
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class ActivityPostService {
 
     private static final String UPLOAD_SUBDIR = "activities";
+    /** 서버가 생성한 썸네일 경로만 매칭. 확장자 대소문자는 기존 업로드 파일(.JPG 등)을 위해 무시 */
+    private static final Pattern STORED_THUMBNAIL_URL = Pattern.compile(
+            "/uploads/" + UPLOAD_SUBDIR
+                    + "/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\\.(?i:jpe?g|png|gif|webp)");
+    private static final Pattern EXTERNAL_URL = Pattern.compile("(?i)https?://\\S+");
     public static final String FORBIDDEN_OWN_POST = "본인이 작성한 글만 수정/삭제할 수 있습니다.";
 
     private final ActivityPostRepository activityPostRepository;
@@ -147,10 +154,7 @@ public class ActivityPostService {
     public void delete(Long id, AuthRole role, Long currentUserId) {
         ActivityPost post = findPost(id);
         assertCanModify(post, role, currentUserId);
-        if (post.getThumbnailUrl() != null) {
-            String path = fileStorageService.extractFileName(post.getThumbnailUrl());
-            fileStorageService.deleteFile(path);
-        }
+        deleteStoredThumbnail(post.getId(), post.getThumbnailUrl());
         activityPostRepository.deleteById(id);
     }
 
@@ -178,6 +182,7 @@ public class ActivityPostService {
             return "/uploads/" + relativePath;
         }
         if (dto.getThumbnailUrl() != null && !dto.getThumbnailUrl().isBlank()) {
+            validateThumbnailUrl(existing != null ? existing.getThumbnailUrl() : null, dto.getThumbnailUrl());
             return dto.getThumbnailUrl();
         }
         return existing != null ? existing.getThumbnailUrl() : null;
@@ -185,14 +190,32 @@ public class ActivityPostService {
 
     private void applyThumbnailUpdate(ActivityPost post, ActivityPostRequestDto dto, MultipartFile thumbnailFile) {
         if (thumbnailFile != null && !thumbnailFile.isEmpty()) {
-            if (post.getThumbnailUrl() != null) {
-                String oldPath = fileStorageService.extractFileName(post.getThumbnailUrl());
-                fileStorageService.deleteFile(oldPath);
-            }
+            // 새 파일이 거부되면 기존 파일이 남아 있어야 하므로 저장 후 삭제한다.
+            String oldThumbnailUrl = post.getThumbnailUrl();
             String relativePath = fileStorageService.storeFileInSubdir(thumbnailFile, UPLOAD_SUBDIR);
+            deleteStoredThumbnail(post.getId(), oldThumbnailUrl);
             post.setThumbnailUrl("/uploads/" + relativePath);
         } else if (dto.getThumbnailUrl() != null) {
+            validateThumbnailUrl(post.getThumbnailUrl(), dto.getThumbnailUrl());
             post.setThumbnailUrl(dto.getThumbnailUrl());
         }
+    }
+
+    /** 직접 입력한 URL은 빈 값, 기존 값 그대로, 외부 http(s) URL만 허용 (다른 글의 업로드 파일 참조 방지) */
+    private void validateThumbnailUrl(String currentUrl, String requestedUrl) {
+        if (requestedUrl.isBlank() || requestedUrl.equals(currentUrl)
+                || EXTERNAL_URL.matcher(requestedUrl).matches()) {
+            return;
+        }
+        throw new IllegalArgumentException("썸네일 URL은 http 또는 https 주소만 입력할 수 있습니다.");
+    }
+
+    /** 서버가 생성한 썸네일이고 다른 게시글이 참조하지 않을 때만 파일을 삭제 */
+    private void deleteStoredThumbnail(Long postId, String thumbnailUrl) {
+        if (thumbnailUrl == null || !STORED_THUMBNAIL_URL.matcher(thumbnailUrl).matches()
+                || activityPostRepository.existsByThumbnailUrlAndIdNot(thumbnailUrl, postId)) {
+            return;
+        }
+        fileStorageService.deleteFile(fileStorageService.extractFileName(thumbnailUrl));
     }
 }

@@ -1,5 +1,6 @@
 package com.feel.backend.service;
 
+import com.feel.backend.util.UploadFileType;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -17,6 +18,8 @@ import java.util.UUID;
 @Slf4j
 public class FileStorageService {
 
+    private static final String IMAGE_ONLY_MESSAGE = "이미지 파일만 업로드 가능합니다. (jpg, jpeg, png, gif, webp)";
+
     private final Path fileStorageLocation;
 
     public FileStorageService(@Value("${file.upload-dir:uploads}") String uploadDir) {
@@ -31,12 +34,14 @@ public class FileStorageService {
     }
 
     /**
-     * 파일을 저장하고 저장된 파일명을 반환합니다.
+     * 이미지 파일을 저장하고 저장된 파일명을 반환합니다.
      */
     public String storeFile(MultipartFile file) {
         if (file == null || file.isEmpty()) {
             return null;
         }
+
+        UploadFileType fileType = UploadFileType.requireAllowed(file, UploadFileType.IMAGES, IMAGE_ONLY_MESSAGE);
 
         // 원본 파일명 정리
         String originalFileName = StringUtils.cleanPath(file.getOriginalFilename());
@@ -47,15 +52,8 @@ public class FileStorageService {
                 throw new RuntimeException("파일명에 부적절한 경로가 포함되어 있습니다: " + originalFileName);
             }
 
-            // 파일 확장자 추출
-            String fileExtension = "";
-            int lastDotIndex = originalFileName.lastIndexOf('.');
-            if (lastDotIndex > 0) {
-                fileExtension = originalFileName.substring(lastDotIndex);
-            }
-
-            // UUID를 사용하여 고유한 파일명 생성
-            String newFileName = UUID.randomUUID().toString() + fileExtension;
+            // UUID를 사용하여 고유한 파일명 생성 (확장자는 서버가 판별한 형식 기준)
+            String newFileName = UUID.randomUUID().toString() + "." + fileType.getExtension();
 
             // 파일 저장 경로 생성
             Path targetLocation = this.fileStorageLocation.resolve(newFileName);
@@ -72,24 +70,20 @@ public class FileStorageService {
     }
 
     /**
-     * 지정한 하위 디렉토리에 파일을 저장하고, 접근 URL 경로를 반환합니다.
+     * 지정한 하위 디렉토리에 이미지 파일을 저장하고, 접근 URL 경로를 반환합니다.
      * 예: subDir="activities" -> "activities/uuid.jpg" 반환, DB에는 "/uploads/activities/uuid.jpg" 저장
      */
     public String storeFileInSubdir(MultipartFile file, String subDir) {
         if (file == null || file.isEmpty()) {
             return null;
         }
+        UploadFileType fileType = UploadFileType.requireAllowed(file, UploadFileType.IMAGES, IMAGE_ONLY_MESSAGE);
         String originalFileName = StringUtils.cleanPath(file.getOriginalFilename());
         try {
             if (originalFileName.contains("..")) {
                 throw new RuntimeException("파일명에 부적절한 경로가 포함되어 있습니다: " + originalFileName);
             }
-            String fileExtension = "";
-            int lastDotIndex = originalFileName.lastIndexOf('.');
-            if (lastDotIndex > 0) {
-                fileExtension = originalFileName.substring(lastDotIndex);
-            }
-            String newFileName = UUID.randomUUID().toString() + fileExtension;
+            String newFileName = UUID.randomUUID().toString() + "." + fileType.getExtension();
             Path subDirPath = this.fileStorageLocation.resolve(subDir);
             Files.createDirectories(subDirPath);
             Path targetLocation = subDirPath.resolve(newFileName);
@@ -111,6 +105,10 @@ public class FileStorageService {
 
         try {
             Path filePath = this.fileStorageLocation.resolve(fileName).normalize();
+            if (filePath.equals(this.fileStorageLocation) || !filePath.startsWith(this.fileStorageLocation)) {
+                log.warn("업로드 디렉토리를 벗어난 파일 삭제 요청 차단: {}", fileName);
+                return;
+            }
             Files.deleteIfExists(filePath);
             log.info("파일 삭제 완료: {}", fileName);
         } catch (IOException ex) {
