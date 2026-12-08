@@ -62,7 +62,7 @@ jobs:
             echo "=== .env 필수 키 확인 ==="
             require_env MYSQL_DATABASE MYSQL_ROOT_PASSWORD DB_USERNAME DB_PASSWORD \
                         SPRING_PROFILES_ACTIVE APP_BASE_URL APP_GOOGLE_CLIENT_ID \
-                        JWT_SECRET ADMIN_USERNAME ADMIN_PASSWORD TZ
+                        JWT_SECRET TZ
             echo "OK"
 
             echo "=== main 최신화 ==="
