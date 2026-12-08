@@ -25,4 +25,7 @@ public interface ActivityPostRepository extends JpaRepository<ActivityPost, Long
     Page<ActivityPost> findByAuthorIdOrderByCreatedAtDesc(Long authorId, Pageable pageable);
 
     long countByAuthorId(Long authorId);
+
+    /** 같은 썸네일을 참조하는 다른 게시글이 있는지 (파일 삭제 전 확인용) */
+    boolean existsByThumbnailUrlAndIdNot(String thumbnailUrl, Long id);
 }

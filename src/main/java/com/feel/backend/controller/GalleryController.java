@@ -37,8 +37,13 @@ public class GalleryController {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .body(ErrorResponse.builder().message(e.getMessage()).build());
         }
-        GalleryResponseDto response = galleryService.createGallery(requestDto, image);
-        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+        try {
+            GalleryResponseDto response = galleryService.createGallery(requestDto, image);
+            return ResponseEntity.status(HttpStatus.CREATED).body(response);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(ErrorResponse.builder().message(e.getMessage()).build());
+        }
     }
 
     // 전체 갤러리 조회 (페이징 + 카테고리 필터)
@@ -80,8 +85,13 @@ public class GalleryController {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .body(ErrorResponse.builder().message(e.getMessage()).build());
         }
-        GalleryResponseDto response = galleryService.updateGallery(id, requestDto, image);
-        return ResponseEntity.ok(response);
+        try {
+            GalleryResponseDto response = galleryService.updateGallery(id, requestDto, image);
+            return ResponseEntity.ok(response);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(ErrorResponse.builder().message(e.getMessage()).build());
+        }
     }
 
     // 갤러리 삭제

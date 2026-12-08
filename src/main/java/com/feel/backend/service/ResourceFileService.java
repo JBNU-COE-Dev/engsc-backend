@@ -3,6 +3,7 @@ package com.feel.backend.service;
 import com.feel.backend.dto.ResourceFileDto;
 import com.feel.backend.entity.ResourceFile;
 import com.feel.backend.repository.ResourceFileRepository;
+import com.feel.backend.util.UploadFileType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
@@ -36,14 +37,6 @@ public class ResourceFileService {
     @Value("${app.base-url:http://localhost:8080}")
     private String baseUrl;
 
-    private static final List<String> ALLOWED_IMAGE_TYPES = Arrays.asList(
-            "image/jpeg", "image/png", "image/gif", "image/webp"
-    );
-
-    private static final List<String> ALLOWED_PDF_TYPES = Arrays.asList(
-            "application/pdf"
-    );
-
     private static final List<String> VALID_CATEGORIES = Arrays.asList(
             "inspection", "finance", "gallery", "study-support"
     );
@@ -63,22 +56,16 @@ public class ResourceFileService {
             throw new IllegalArgumentException("유효하지 않은 카테고리입니다: " + category);
         }
 
-        // 파일 타입 검사
-        String contentType = file.getContentType();
-        if (category.equals("finance")) {
-            if (!ALLOWED_PDF_TYPES.contains(contentType)) {
-                throw new IllegalArgumentException("회계내역은 PDF 파일만 업로드 가능합니다.");
-            }
-        } else {
-            if (!ALLOWED_IMAGE_TYPES.contains(contentType)) {
-                throw new IllegalArgumentException("이미지 파일만 업로드 가능합니다. (jpeg, png, gif, webp)");
-            }
-        }
+        // 파일 타입 검사 (클라이언트가 보낸 Content-Type은 신뢰하지 않음)
+        UploadFileType fileType = category.equals("finance")
+                ? UploadFileType.requireAllowed(file, UploadFileType.PDF_ONLY,
+                        "회계내역은 PDF 파일만 업로드 가능합니다.")
+                : UploadFileType.requireAllowed(file, UploadFileType.IMAGES,
+                        "이미지 파일만 업로드 가능합니다. (jpeg, png, gif, webp)");
 
         // 파일 저장
         String originalFileName = file.getOriginalFilename();
-        String extension = getExtension(originalFileName);
-        String storedFileName = UUID.randomUUID().toString() + "." + extension;
+        String storedFileName = UUID.randomUUID().toString() + "." + fileType.getExtension();
         
         // 카테고리별 디렉토리 생성
         Path categoryPath = Paths.get(uploadDir, "resources", category);
@@ -99,7 +86,7 @@ public class ResourceFileService {
                 .originalFileName(originalFileName)
                 .storedFileName(storedFileName)
                 .fileUrl(fileUrl)
-                .fileType(contentType)
+                .fileType(fileType.getContentType())
                 .fileSize(file.getSize())
                 .title(title)
                 .description(description)
@@ -227,13 +214,6 @@ public class ResourceFileService {
     // 카테고리/연도별 사용 가능한 월 목록
     public List<Integer> getAvailableMonths(String category, Integer year) {
         return resourceFileRepository.findDistinctMonthsByCategoryAndYear(category, year);
-    }
-
-    private String getExtension(String fileName) {
-        if (fileName == null || !fileName.contains(".")) {
-            return "";
-        }
-        return fileName.substring(fileName.lastIndexOf(".") + 1).toLowerCase();
     }
 
     private ResourceFileDto.Response toResponse(ResourceFile file) {

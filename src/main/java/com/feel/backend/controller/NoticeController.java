@@ -36,8 +36,13 @@ public class NoticeController {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .body(ErrorResponse.builder().message(e.getMessage()).build());
         }
-        NoticeResponseDto response = noticeService.createNotice(requestDto, image);
-        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+        try {
+            NoticeResponseDto response = noticeService.createNotice(requestDto, image);
+            return ResponseEntity.status(HttpStatus.CREATED).body(response);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(ErrorResponse.builder().message(e.getMessage()).build());
+        }
     }
 
     // 여러 공지사항 일괄 생성
@@ -95,8 +100,13 @@ public class NoticeController {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .body(ErrorResponse.builder().message(e.getMessage()).build());
         }
-        NoticeResponseDto response = noticeService.updateNotice(id, requestDto, image);
-        return ResponseEntity.ok(response);
+        try {
+            NoticeResponseDto response = noticeService.updateNotice(id, requestDto, image);
+            return ResponseEntity.ok(response);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(ErrorResponse.builder().message(e.getMessage()).build());
+        }
     }
 
     // 공지사항 삭제
