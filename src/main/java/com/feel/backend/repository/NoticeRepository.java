@@ -1,6 +1,7 @@
 package com.feel.backend.repository;
 
 import com.feel.backend.entity.Notice;
+import com.feel.backend.entity.NoticeCategory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -15,7 +16,7 @@ public interface NoticeRepository extends JpaRepository<Notice, Long> {
     List<Notice> findByIsPinnedTrueOrderByCreatedAtDesc();
 
     // 카테고리별 조회
-    Page<Notice> findByCategoryOrderByCreatedAtDesc(String category, Pageable pageable);
+    Page<Notice> findByCategoryOrderByCreatedAtDesc(NoticeCategory category, Pageable pageable);
 
     // 제목 또는 내용으로 검색
     Page<Notice> findByTitleContainingOrContentContainingOrderByCreatedAtDesc(
@@ -23,7 +24,7 @@ public interface NoticeRepository extends JpaRepository<Notice, Long> {
 
     // 카테고리 + 제목 또는 내용으로 검색
     Page<Notice> findByCategoryAndTitleContainingOrCategoryAndContentContainingOrderByCreatedAtDesc(
-        String category1, String titleKeyword, String category2, String contentKeyword, Pageable pageable);
+        NoticeCategory category1, String titleKeyword, NoticeCategory category2, String contentKeyword, Pageable pageable);
 
     // 일반 공지사항 (고정 제외) 조회
     Page<Notice> findByIsPinnedFalseOrderByCreatedAtDesc(Pageable pageable);

@@ -33,7 +33,7 @@ public class NoticeResponseDto {
             .viewCount(notice.getViewCount())
             .createdAt(notice.getCreatedAt())
             .updatedAt(notice.getUpdatedAt())
-            .category(notice.getCategory())
+            .category(notice.getCategory() == null ? null : notice.getCategory().getDisplayName())
             .imageUrl(notice.getImageUrl())
             .build();
     }

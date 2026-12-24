@@ -27,7 +27,8 @@ public enum NoticeCategory {
 
     @JsonCreator
     public static NoticeCategory fromDisplayName(String displayName) {
-        if (displayName == null) {
+        // 카테고리는 선택 값이므로 빈 문자열도 미지정으로 처리
+        if (displayName == null || displayName.isBlank()) {
             return null;
         }
 

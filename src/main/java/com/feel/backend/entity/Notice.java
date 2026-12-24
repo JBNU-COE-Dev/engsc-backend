@@ -43,8 +43,9 @@ public class Notice {
     @Column(nullable = false)
     private LocalDateTime updatedAt;
 
+    @Convert(converter = NoticeCategoryConverter.class)
     @Column(length = 50)
-    private String category; // 공지, 행사, 일반 등
+    private NoticeCategory category;
 
     @Column(length = 500)
     private String imageUrl; // 업로드된 이미지 파일 경로
