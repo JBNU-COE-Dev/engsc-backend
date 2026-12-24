@@ -31,16 +31,14 @@ public class DataInitializer implements CommandLineRunner {
             return;
         }
 
-        // 환경변수는 최초 계정 생성에만 사용한다. ADMIN_USERNAME을 바꿔도 관리자가 추가되지 않는다.
-        if (adminUserRepository.count() > 0) {
-            log.info("Admin seed skipped: admin account already exists");
+        if (adminUserRepository.findByUsername(adminUsername).isPresent()) {
+            log.info("Admin account already exists: {}", adminUsername);
             return;
         }
 
         adminUserRepository.save(AdminUser.builder()
                 .username(adminUsername)
                 .password(passwordEncoder.encode(adminPassword))
-                .mustChangePassword(true)
                 .build());
 
         log.info("Admin account created: {}", adminUsername);
