@@ -3,6 +3,7 @@ package com.feel.backend.service;
 import com.feel.backend.dto.NoticeRequestDto;
 import com.feel.backend.dto.NoticeResponseDto;
 import com.feel.backend.entity.Notice;
+import com.feel.backend.entity.NoticeCategory;
 import com.feel.backend.repository.NoticeRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -40,7 +41,7 @@ public class NoticeService {
             .content(requestDto.getContent())
             .author(requestDto.getAuthor())
             .isPinned(requestDto.getIsPinned())
-            .category(requestDto.getCategory())
+            .category(NoticeCategory.fromDisplayName(requestDto.getCategory()))
             .imageUrl(imageUrl)
             .viewCount(0)
             .build();
@@ -58,7 +59,7 @@ public class NoticeService {
                 .content(dto.getContent())
                 .author(dto.getAuthor())
                 .isPinned(dto.getIsPinned())
-                .category(dto.getCategory())
+                .category(NoticeCategory.fromDisplayName(dto.getCategory()))
                 .viewCount(0)
                 .build())
             .collect(Collectors.toList());
@@ -79,8 +80,13 @@ public class NoticeService {
                 .map(NoticeResponseDto::fromEntity);
         }
 
+        // 허용되지 않은 카테고리에는 공지가 없으므로 빈 결과 반환
+        if (!NoticeCategory.isValid(category)) {
+            return Page.empty(pageable);
+        }
+
         // 카테고리가 지정되면 해당 카테고리만 조회
-        return noticeRepository.findByCategoryOrderByCreatedAtDesc(category, pageable)
+        return noticeRepository.findByCategoryOrderByCreatedAtDesc(NoticeCategory.fromDisplayName(category), pageable)
             .map(NoticeResponseDto::fromEntity);
     }
 
@@ -113,7 +119,7 @@ public class NoticeService {
         notice.setContent(requestDto.getContent());
         notice.setAuthor(requestDto.getAuthor());
         notice.setIsPinned(requestDto.getIsPinned());
-        notice.setCategory(requestDto.getCategory());
+        notice.setCategory(NoticeCategory.fromDisplayName(requestDto.getCategory()));
 
         // 이미지 파일이 새로 업로드된 경우
         if (imageFile != null && !imageFile.isEmpty()) {
@@ -149,7 +155,13 @@ public class NoticeService {
     // 카테고리별 조회
     public Page<NoticeResponseDto> getNoticesByCategory(String category, int page, int size) {
         Pageable pageable = PageRequest.of(page, size);
-        return noticeRepository.findByCategoryOrderByCreatedAtDesc(category, pageable)
+
+        // 허용되지 않은 카테고리에는 공지가 없으므로 빈 결과 반환
+        if (!NoticeCategory.isValid(category)) {
+            return Page.empty(pageable);
+        }
+
+        return noticeRepository.findByCategoryOrderByCreatedAtDesc(NoticeCategory.fromDisplayName(category), pageable)
             .map(NoticeResponseDto::fromEntity);
     }
 
@@ -164,9 +176,15 @@ public class NoticeService {
                 .map(NoticeResponseDto::fromEntity);
         }
 
+        // 허용되지 않은 카테고리에는 공지가 없으므로 빈 결과 반환
+        if (!NoticeCategory.isValid(category)) {
+            return Page.empty(pageable);
+        }
+
         // 카테고리가 지정되면 해당 카테고리 내에서만 검색
+        NoticeCategory noticeCategory = NoticeCategory.fromDisplayName(category);
         return noticeRepository.findByCategoryAndTitleContainingOrCategoryAndContentContainingOrderByCreatedAtDesc(
-            category, keyword, category, keyword, pageable)
+            noticeCategory, keyword, noticeCategory, keyword, pageable)
             .map(NoticeResponseDto::fromEntity);
     }
 }
